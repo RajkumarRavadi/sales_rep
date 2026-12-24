@@ -279,3 +279,18 @@ required_apps = ["erpnext"]
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+# ------------------------------------------------------------------
+# Sales Rep app: per-device token login (extends Frappe, no core edits)
+# ------------------------------------------------------------------
+
+# Validates "Authorization: Bearer sr_..." tokens on every request.
+auth_hooks = ["sales_rep.auth.validate_token"]
+
+# Make sure the "Sales Rep" role exists.
+after_install = "sales_rep.auth.ensure_role"
+after_migrate = ["sales_rep.auth.ensure_role"]
+
+scheduler_events = {
+	"daily": ["sales_rep.auth.expire_stale_sessions"],
+}
