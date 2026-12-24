@@ -1,7 +1,7 @@
 [project]
 name = "sales_rep"
 authors = [
-    { name = "Plusone Software Solutions Private Limited", email = ""}
+    { name = "Plusone Software Solutions Private Limited" }
 ]
 description = "Sales rep app for Plusone, built on ERPNext"
 requires-python = ">=3.10"
