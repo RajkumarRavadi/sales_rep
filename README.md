@@ -78,3 +78,58 @@ Authorization: Bearer sr_<session>.<secret>
   password checks, lockouts, disabled-user and login-hour rules.
 - Accounts with two-factor authentication enabled are refused for now.
 - Admins can see and revoke devices in **Sales Rep Device Session**.
+
+## Customer List API
+
+`GET /api/method/sales_rep.api.customer.get_customers` (Bearer token from login)
+
+| Param | Default | Rules |
+|---|---|---|
+| `page` | 1 | 1-based |
+| `page_size` | 20 | 1–50 |
+| `search` | — | name, customer ID or mobile, "contains" |
+| `sort` | `name` | `name` (A–Z) or `recent` (last modified first) |
+
+Response (`message`): `data` = rows with `customer`, `customer_name`, `mobile_no`, `territory`,
+`address` (one line), `city`, `pincode`, `image`; `pagination` = `page`, `page_size`, `total`,
+`total_pages`, `has_next`, `has_previous`.
+
+A rep sees customers whose **Sales Team** includes their Sales Person (user → Employee →
+Sales Person). Sales Manager / System Manager see all. A rep with no Sales Person gets an empty
+list plus a `warning`.
+
+## Code layout
+
+```
+sales_rep/
+  api/          HTTP endpoints only (thin: validate input, call a service, shape output)
+    auth.py       login / logout / me / sessions
+    customer.py   get_customers
+  services/     database queries and business rules, no HTTP
+    customer.py
+  utils/        shared helpers
+    pagination.py  page/page_size parsing + pagination block (pure Python)
+    rep.py         user -> Employee -> Sales Person, role checks
+    text.py        search cleaning, LIKE escaping, short address (pure Python)
+  setup/demo.py demo data + test fixtures
+  tests/        unit tests (pure) and integration tests (need a site)
+  auth.py       bearer-token validation (auth_hooks)
+```
+
+## Tests
+
+```
+# everything, inside the bench
+bench --site <site> set-config allow_tests true
+bench --site <site> run-tests --app sales_rep
+
+# pure unit tests only, no site needed
+python -m unittest sales_rep.tests.test_pagination sales_rep.tests.test_text
+```
+
+## Demo data
+
+```
+bench --site <site> execute sales_rep.setup.demo.create_demo_data --kwargs "{'user': 'pravas@example.com'}"
+bench --site <site> execute sales_rep.setup.demo.delete_demo_data
+```

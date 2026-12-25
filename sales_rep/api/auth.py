@@ -32,6 +32,7 @@ from sales_rep.auth import (
 from sales_rep.sales_rep.doctype.sales_rep_device_session.sales_rep_device_session import (
 	revoke_session as _revoke,
 )
+from sales_rep.utils.rep import get_rep_context
 
 PLATFORMS = ("Android", "iOS", "Web", "Other")
 
@@ -79,20 +80,15 @@ def _user_payload(user: str) -> dict:
 	info = frappe.db.get_value(
 		"User", user, ["name", "full_name", "email", "mobile_no", "user_image"], as_dict=True
 	)
-	employee = frappe.db.get_value("Employee", {"user_id": user, "status": "Active"}, "name")
-	sales_person = (
-		frappe.db.get_value("Sales Person", {"employee": employee, "enabled": 1}, "name")
-		if employee
-		else None
-	)
+	rep = get_rep_context(user)
 	return {
 		"user": info.name,
 		"full_name": info.full_name,
 		"email": info.email,
 		"mobile_no": info.mobile_no,
 		"user_image": info.user_image,
-		"employee": employee,
-		"sales_person": sales_person,
+		"employee": rep.employee,
+		"sales_person": rep.sales_person,
 		"roles": frappe.get_roles(user),
 	}
 

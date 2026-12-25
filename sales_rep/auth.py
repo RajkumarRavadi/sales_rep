@@ -19,9 +19,10 @@ import secrets
 import frappe
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
+from sales_rep.utils.rep import SALES_REP_ROLE  # re-exported for callers
+
 DOCTYPE = "Sales Rep Device Session"
 TOKEN_PREFIX = "sr_"
-SALES_REP_ROLE = "Sales Rep"
 
 # Tunable from site_config.json / common_site_config.json
 DEFAULT_TTL_DAYS = 30  # idle timeout: a device unused this long must log in again
