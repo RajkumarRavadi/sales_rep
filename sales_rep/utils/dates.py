@@ -136,3 +136,14 @@ def percent_change(now: float, before: float) -> int | None:
 	if not before:
 		return None
 	return round((now / before - 1) * 100)
+
+
+def parse_iso_date(value, name: str) -> date | None:
+	"""Optional YYYY-MM-DD request value -> date. Raises ValueError with a readable message."""
+	text = str(value or "").strip()
+	if not text:
+		return None
+	try:
+		return date.fromisoformat(text)
+	except ValueError:
+		raise ValueError(f"{name} must be a date like 2026-12-31") from None

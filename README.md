@@ -155,6 +155,16 @@ ERPNext's Sales Person-wise reports credit sales. All are GET for the signed-in 
 | `sales_rep.api.results.leaderboard.get_leaderboard?month=YYYY-MM` | Leaderboard |
 | `sales_rep.api.alerts.get_alerts`, `sales_rep.api.alerts.mark_read` (POST) | Bell on Home |
 
+## Transaction APIs (read only)
+
+| Endpoint | Screen |
+|---|---|
+| `sales_rep.api.transactions.transaction_listing.get_transactions?type=orders\|quotes\|invoices\|deliveries\|payments\|returns&scope=all\|mine&state=submitted\|draft\|cancelled&status=&customer=&search=&from_date=&to_date=&sort=&page=&page_size=` | Transactions tabs, Drafts |
+| `sales_rep.api.transactions.transaction_details.get_transaction?doctype=&name=` | Detail page of any transaction |
+| `sales_rep.api.transactions.workflow.get_workflow?type=&name=` | Status track alone (ERPNext Workflow, or the document's own progress) |
+
+See `docs/MOBILE_API.md` section 8.
+
 Data they read, and where to set it up in ERPNext:
 
 | What | Where |
@@ -208,6 +218,8 @@ sales_rep/
     alerts.py       notification bell
     items/          common.py, all_items, top_selling, overstock, low_stock, coming_soon,
                     item_categories, item_details
+    transactions/   common.py (kinds, scope, status rules), transaction_listing, transaction_details,
+                    workflow (status track from ERPNext Workflow or the document's progress)
   utils/          shared helpers
     pagination.py         page/page_size parsing + pagination block (pure Python)
     rep.py                user -> Employee -> Sales Person, role checks

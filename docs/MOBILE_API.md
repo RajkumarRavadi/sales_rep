@@ -663,7 +663,55 @@ Tap a category → `get_all_items?item_group=Lighting`.
 - `stock.by_warehouse` is the "Stock" card ("Main store 168"); `specs` is the "Details" card; `similar` the "Similar items" row.
 - Errors: missing `item_code` 417; unknown item or customer 404.
 
-## 8. Suggested app flow
+## 8. Transactions
+
+Read only for now: lists, a detail page for every kind, and the status track. Editing comes later with its own endpoints.
+
+Kinds (the tabs): `orders` (Sales Order), `quotes` (Quotation), `invoices` (Sales Invoice), `deliveries` (Delivery Note), `payments` (Payment Entry, money received from customers), `returns` (Sales Invoice returns, i.e. credit notes).
+
+### 8.1 List: `GET /api/method/sales_rep.api.transactions.transaction_listing.get_transactions`
+
+| Param | Values |
+|---|---|
+| `type` (required) | orders, quotes, invoices, deliveries, payments, returns |
+| `scope` | `all` (default, the whole company) or `mine` (made by me, or my Sales Person is in the document's Sales Team) |
+| `state` | `submitted` (default), `draft` (the Drafts screen), `cancelled` |
+| `status` | one app status of the tab (the response's `statuses` lists them with label and tone) |
+| `customer`, `search` | customer ID; document number or customer name contains |
+| `from_date`, `to_date` | YYYY-MM-DD |
+| `sort` | newest (default), oldest, amount_high, amount_low |
+| `page`, `page_size` | as everywhere (max 50) |
+
+Row: `doctype, name, customer, customer_name, date, amount, currency, app_status, label, tone, workflow_state` plus per tab: orders `delivery_date, per_delivered`; quotes `valid_till`; invoices `due_date, outstanding`; deliveries `total_qty`; payments `mode_of_payment, unallocated`; returns `return_against`.
+
+App statuses (label, tone):
+
+| Tab | Statuses |
+|---|---|
+| orders | draft, placed (Placed), partly_delivered (Part sent), delivered, on_hold, closed, cancelled |
+| quotes | draft, open (Sent), partly_ordered, ordered, expired, lost, cancelled |
+| invoices | draft, due (To be paid), part_paid, overdue, paid, cancelled |
+| deliveries | draft (Being packed), delivered, part_billed, billed, returned, closed, cancelled |
+| payments | draft, received, unlinked (Not linked to an invoice yet), cancelled |
+| returns | draft, issued (Credit note), settled, cancelled |
+
+Tones: `blue` in progress, `orange` needs attention, `green` done, `grey` finished or not started, `red` cancelled.
+
+### 8.2 Detail: `GET /api/method/sales_rep.api.transactions.transaction_details.get_transaction?doctype=&name=`
+
+`doctype` is the ERPNext doctype (`Sales Order` ...) or the tab name (`orders` ...). Returns everything for the page:
+`label/tone`, `customer {id, name, mobile, email, contact, image}`, `track` (below), `items[]`, `totals {total, discount, taxes[], rounding, grand_total, amount, in_words}`, `info` (per tab: delivery date, valid till, due date, outstanding, transport, payment mode/reference ...; empty keys left out), `payment_schedule[]`, `references[]` (payments), `addresses {billing, shipping}`, `terms`, `links[]` (connected transactions with their status, grouped by kind, oldest first) and `actions[]` (`share`, `whatsapp`, `call`, `customer`). 404 for an unknown document; payments that are not from a customer are refused.
+
+### 8.3 Status track (`track` in the detail, or `GET .../transactions.workflow.get_workflow?type=&name=`)
+
+Fetched live for each document:
+
+- **source `workflow`**: the doctype has an active ERPNext Workflow. `steps` are its states in their configured order with the document's position (`done` / `current` / `todo`) and the state's colour as `tone`. States styled *Danger* or that cancel the document are side exits: when the document is in one, `stopped` holds it. `next[]` lists the transitions from the current state (`action`, `next_state`, `role`, `mine` = I have the role), for information only.
+- **source `lifecycle`**: no workflow, so the steps come from the document's own progress: orders Placed, Sent, Delivered, Billed; quotes Made, Sent, Ordered; invoices Raised, Part paid, Paid (with an `alert` when overdue); deliveries Packed, Sent, Billed; payments Entered, Received, Linked to invoices; returns Entered, Credit note issued, Settled. `stopped` covers cancelled, closed, on hold, lost and expired.
+
+Draw `steps` as the stepper; when `stopped` is set, show it as a card instead of the stepper.
+
+## 9. Suggested app flow
 
 1. **First launch:** create and persist a UUID `device_id`.
 2. **App start:** token stored? → `GET me` → 200: home screen; 401: login screen.
@@ -679,7 +727,7 @@ Tap a category → `get_all_items?item_group=Lighting`.
 8. **Global HTTP layer:** add the bearer header; on 401 from any non-login call, clear the token
    and route to login.
 
-## 9. Test account
+## 10. Test account
 
 A test Sales Rep user exists (`Pravas`, linked to Sales Person `Pravas`). Get the password from
 the backend team; never commit it to the app repo. A Postman collection, "Sales Rep API", has
