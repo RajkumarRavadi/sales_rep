@@ -446,7 +446,155 @@ Only submitted documents, newest first. `summary` is the same on every page; rea
 | Customer doesn't exist | 404 |
 | No token / expired token | 403 / 401 |
 
-## 6. Suggested app flow
+## 6. Home and results
+
+"Sold" everywhere means **submitted Sales Orders** credited to the rep (their share of each order's
+Sales Team). Amounts are in company currency (INR). Each tab is its own call, made when the tab opens.
+Every response may carry `warning` (string) when the user is not linked to a Sales Person; then the
+data parts are empty or null: show the warning.
+
+`header` (in all four Home responses):
+`{ "full_name": "Pravas Kumar", "first_name": "Pravas", "month": "2026-12", "days_left": 5, "alerts_unread": 3 }`
+→ "Hello, Pravas", "December, 5 days left", bell badge.
+
+### 6.1 Home > Overview: `GET sales_rep.api.home.home_overview.get_overview`
+
+```json
+{
+  "header": { ... },
+  "sold": { "amount": 620000.0, "target": 800000.0, "percent": 78, "plan_to_date": 670967.74, "status": "behind" },
+  "counters": { "visits": 84, "orders": 61, "to_collect": 480000.0, "new_customers": 3, "new_customer_target": 5 },
+  "today": { "visits_left_today": 4,
+             "next_visit": { "visit": "a1b2c3", "customer": "Sai Durga Electricals", "customer_name": "Sai Durga Electricals", "planned_at": "2026-12-26 11:15:00" } },
+  "suggestions": [
+    { "kind": "push_item_group", "item_group": "Fans", "change": -23, "compared_with": "2026-11" },
+    { "kind": "visit_customer", "customer": "Vasavi Traders", "customer_name": "Vasavi Traders", "days": 45 }
+  ],
+  "currency": "INR"
+}
+```
+
+- `sold.status`: `ahead` | `behind` | `no_target` (then `target`, `percent`, `plan_to_date` are null).
+- `today.next_visit` is null when nothing is planned for the rest of today.
+- Suggestions: `push_item_group` → "Push Fans · Down 23% from November"; `visit_customer` → "Visit Vasavi Traders · No order for 45 days".
+
+### 6.2 Home > Targets: `GET sales_rep.api.home.home_targets.get_targets`
+
+```json
+{
+  "header": { ... }, "month": "2026-12",
+  "sold": 620000.0, "target": 800000.0, "still_to_sell": 180000.0, "per_day_needed": 36000.0,
+  "plan_to_date": 670967.74, "status": "behind",
+  "groups": [ { "item_group": "Lighting", "image": null, "target": 260000.0, "sold": 240000.0, "to_go": 20000.0 } ],
+  "visits": { "done": 84, "target": 104 },
+  "new_customers": { "count": 3, "target": 5 },
+  "currency": "INR"
+}
+```
+
+`plan_to_date` is the black "plan for today" line on the progress bar. Targets are null when not set.
+
+### 6.3 Home > Selling: `GET sales_rep.api.home.home_selling.get_selling?item_group=`
+
+```json
+{
+  "header": { ... },
+  "period": { "from": "2026-12-01", "to": "2026-12-26", "compare_from": "2026-11-01", "compare_to": "2026-11-26" },
+  "groups": [ { "item_group": "Lighting", "image": null, "amount": 240000.0, "before": 200000.0, "change": 20 } ],
+  "items": { "item_group": null, "total": null,
+             "rows": [ { "item_code": "EL-LED-09", "item_name": "LED bulb 9 W", "item_group": "Lighting", "image": null,
+                         "amount": 138000.0, "before": 117000.0, "change": 18 } ] },
+  "currency": "INR"
+}
+```
+
+Tap a group → call again with `item_group=<name>` (tap again to clear). `change` is null when nothing was
+sold in the comparison period. Header subtitle: "Compared with 1 to 26 November".
+
+### 6.4 Home > My work: `GET sales_rep.api.home.home_work.get_my_work`
+
+```json
+{
+  "header": { ... }, "period": { "from": "2026-12-01", "to": "2026-12-26" },
+  "visits_by_day": [ { "date": "2026-12-21", "visits": 7 }, { "date": "2026-12-26", "visits": 2 } ],
+  "visit_conversion": 73, "average_order": 10200.0,
+  "customers": { "visited": 38, "assigned": 52 }, "open_leads": 5,
+  "receivables": { "total": 480000.0, "overdue": 96000.0, "not_due": 384000.0 },
+  "days_worked": 18, "started_at": "2026-12-26 09:05:00", "currency": "INR"
+}
+```
+
+`visits_by_day` has 6 entries (Sundays skipped), the last is today. `visit_conversion`, `average_order`,
+`started_at` can be null.
+
+### 6.5 Target history: `GET sales_rep.api.results.target_history.get_target_history?months=6`
+
+```json
+{
+  "months": [ { "month": "2026-12", "target": 800000.0, "sold": 620000.0, "on_target": null, "current": true, "last_day": "2026-12-31" },
+              { "month": "2026-11", "target": 750000.0, "sold": 730000.0, "on_target": false, "current": false, "last_day": "2026-11-30" } ],
+  "finished_on_target": 2, "finished_with_target": 5, "days_left": 5, "currency": "INR"
+}
+```
+
+Newest first. `on_target` is null for the current month and for months without a target (show orange when false).
+
+### 6.6 Reports: `GET sales_rep.api.results.reports.get_report?by=month|customer|item_group&months=`
+
+`months` defaults to 6 for `month` and to 1 (this month) for the other two.
+
+- `by=month`: `{ "rows": [ { "month": "2026-07", "amount": 700000.0 } ], "total": 4220000.0, "best": { "month": "2026-10", "amount": 820000.0 }, "average": 703333.33 }` (oldest first)
+- `by=customer`: `{ "rows": [ { "customer": "Krishna Traders", "customer_name": "Krishna Traders", "amount": 86000.0, "orders": 3 } ], "total": ... }` (top 10)
+- `by=item_group`: `{ "rows": [ { "item_group": "Lighting", "amount": 240000.0, "share": 39 } ], "total": ... }`
+
+All include `by`, `period` `{from, to, months}` and `currency`.
+
+**Send report**: `POST sales_rep.api.results.reports.send_report` with `by`, `months`, `to` (`me` default, or
+`me_and_manager`) → `{ "sent_to": ["pravas@example.com"], "total": "₹6,20,000" }`. Emails go out only if the
+ERPNext site has outgoing email set up; show "Sent" on success.
+
+### 6.7 Incentives: `GET sales_rep.api.results.incentives.get_incentives?month=YYYY-MM`
+
+```json
+{
+  "month": "2026-12", "current": true, "sold": 620000.0, "earned": 6200.0,
+  "parts": [
+    { "kind": "commission", "rate": 1.0, "base": 620000.0, "amount": 6200.0, "earned": true },
+    { "kind": "target_bonus", "at": 800000.0, "amount": 4000.0, "earned": false },
+    { "kind": "new_customer_bonus", "goal": 5, "have": 3, "amount": 1000.0, "earned": false }
+  ],
+  "next_step": { "kind": "target_bonus", "amount": 4000.0, "sell_more": 180000.0 },
+  "payouts": [ { "month": "2026-11", "amount": 7300.0, "status": "Paid", "paid_on": "2026-12-05" } ],
+  "currency": "INR"
+}
+```
+
+`next_step` → "Sell ₹1.8 L more for the ₹4,000 bonus" (or `customers_more` for the new-customer bonus); null
+when everything is earned. Parts not set up on the Sales Person are left out.
+
+### 6.8 Leaderboard: `GET sales_rep.api.results.leaderboard.get_leaderboard?month=YYYY-MM`
+
+```json
+{
+  "month": "2026-12", "team": "Vijayawada team", "rank": 3, "size": 9, "gap_to_next": 70000.0,
+  "rows": [ { "rank": 1, "sales_person": "Anil K", "sold": 740000.0, "target": 800000.0, "percent": 93, "is_you": false } ],
+  "currency": "INR"
+}
+```
+
+Ranked by percent of each rep's own target. `gap_to_next` is null for first place; `percent` null without a target.
+
+### 6.9 Alerts (bell)
+
+- `GET sales_rep.api.alerts.get_alerts?page=1&page_size=20&unread=0` →
+  `{ "data": [ { "name": "...", "subject": "Order SO-0042 approved", "type": "Alert", "document_type": "Sales Order", "document_name": "SO-0042", "read": false, "created": "..." } ], "unread": 3, "pagination": { ... } }`
+- `POST sales_rep.api.alerts.mark_read` with `names` (JSON list or comma separated) or `all=1` → `{ "unread": 0 }`
+
+### 6.10 All tools
+
+No API: a fixed menu.
+
+## 7. Suggested app flow
 
 1. **First launch:** create and persist a UUID `device_id`.
 2. **App start:** token stored? → `GET me` → 200: home screen; 401: login screen.
@@ -462,7 +610,7 @@ Only submitted documents, newest first. `summary` is the same on every page; rea
 8. **Global HTTP layer:** add the bearer header; on 401 from any non-login call, clear the token
    and route to login.
 
-## 7. Test account
+## 8. Test account
 
 A test Sales Rep user exists (`Pravas`, linked to Sales Person `Pravas`). Get the password from
 the backend team; never commit it to the app repo. A Postman collection, "Sales Rep API", has

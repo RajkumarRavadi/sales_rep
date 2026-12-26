@@ -48,3 +48,12 @@ def require_sales_rep(user: str | None = None) -> RepContext:
 	if not context.is_manager and SALES_REP_ROLE not in frappe.get_roles(user):
 		frappe.throw(_("This account is not allowed to use the Sales Rep app."), frappe.PermissionError)
 	return context
+
+
+NOT_LINKED = "Your account is not linked to a Sales Person. Ask your manager to set it up."
+
+
+def require_linked_rep() -> tuple[RepContext, str | None]:
+	"""The signed-in rep, and a warning when they have no Sales Person (screens then show empty)."""
+	context = require_sales_rep()
+	return context, None if context.sales_person else NOT_LINKED

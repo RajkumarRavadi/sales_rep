@@ -65,3 +65,41 @@ class TestMonthsAndRhythm(unittest.TestCase):
 		self.assertIsNone(average_days_late([(date(2026, 12, 1), None)]))
 		pairs = [(date(2026, 12, 1), date(2026, 12, 11)), (date(2026, 12, 1), date(2026, 11, 20))]
 		self.assertEqual(average_days_late(pairs), 5)  # 10 late + early counts 0
+
+
+class TestMonthPeriods(unittest.TestCase):
+	def test_month_bounds_and_add(self):
+		from sales_rep.utils.dates import add_months, month_end, month_start
+
+		self.assertEqual(month_start(TODAY), date(2026, 12, 1))
+		self.assertEqual(month_end(date(2028, 2, 10)), date(2028, 2, 29))
+		self.assertEqual(add_months(date(2026, 3, 31), -1), date(2026, 2, 28))
+		self.assertEqual(add_months(date(2026, 1, 15), -2), date(2025, 11, 15))
+		self.assertEqual(add_months(date(2026, 12, 5), 1), date(2027, 1, 5))
+
+	def test_same_days_last_month(self):
+		from sales_rep.utils.dates import same_days_last_month
+
+		self.assertEqual(same_days_last_month(TODAY), (date(2026, 11, 1), date(2026, 11, 26)))
+		self.assertEqual(same_days_last_month(date(2026, 3, 30)), (date(2026, 2, 1), date(2026, 2, 28)))
+		self.assertEqual(same_days_last_month(date(2026, 1, 10)), (date(2025, 12, 1), date(2025, 12, 10)))
+
+	def test_parse_month(self):
+		from sales_rep.utils.dates import parse_month
+
+		self.assertEqual(parse_month(None, TODAY), date(2026, 12, 1))
+		self.assertEqual(parse_month("2026-07", TODAY), date(2026, 7, 1))
+		for bad in ("2026-13", "26-07", "2026/07", "abc"):
+			with self.assertRaises(ValueError):
+				parse_month(bad, TODAY)
+
+	def test_progress_working_days_and_change(self):
+		from sales_rep.utils.dates import month_progress, percent_change, recent_working_days
+
+		self.assertEqual(month_progress(TODAY), {"days_in_month": 31, "days_gone": 26, "days_left": 5})
+		days = recent_working_days(date(2026, 12, 28))  # a Monday
+		self.assertEqual(len(days), 6)
+		self.assertNotIn(date(2026, 12, 27), days)  # Sunday skipped
+		self.assertEqual(days[-1], date(2026, 12, 28))
+		self.assertEqual(percent_change(77, 100), -23)
+		self.assertIsNone(percent_change(50, 0))

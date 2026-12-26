@@ -136,6 +136,41 @@ Field definitions are in each file's docstring and in `docs/MOBILE_API.md` secti
 "Best time to visit" Custom Field on Customer (`sales_rep_best_visit_time`) is created by the
 app on install and migrate (`sales_rep/setup/install.py`).
 
+## Home and Results APIs
+
+"Sold" = submitted Sales Orders, credited to a Sales Person through each order's Sales Team rows
+(`allocated_amount`, or `base_net_amount x allocated_percentage` for item lines), the same way
+ERPNext's Sales Person-wise reports credit sales. All are GET for the signed-in rep unless noted.
+
+| Endpoint | Screen |
+|---|---|
+| `sales_rep.api.home.home_overview.get_overview` | Home > Overview |
+| `sales_rep.api.home.home_targets.get_targets` | Home > Targets |
+| `sales_rep.api.home.home_selling.get_selling?item_group=` | Home > Selling |
+| `sales_rep.api.home.home_work.get_my_work` | Home > My work |
+| `sales_rep.api.results.target_history.get_target_history?months=6` | Target history |
+| `sales_rep.api.results.reports.get_report?by=month\|customer\|item_group&months=` | Reports |
+| `sales_rep.api.results.reports.send_report` (POST `by`, `months`, `to=me\|me_and_manager`) | Reports > Send report |
+| `sales_rep.api.results.incentives.get_incentives?month=YYYY-MM` | Incentives |
+| `sales_rep.api.results.leaderboard.get_leaderboard?month=YYYY-MM` | Leaderboard |
+| `sales_rep.api.alerts.get_alerts`, `sales_rep.api.alerts.mark_read` (POST) | Bell on Home |
+
+Data they read, and where to set it up in ERPNext:
+
+| What | Where |
+|---|---|
+| Monthly sales target, per item group | Sales Person > Targets (fiscal year, item group, amount, Monthly Distribution) |
+| Visits per month, new customers per month, target bonus, new-customer bonus | Sales Person > "Sales Rep app: monthly goals and bonuses" (custom fields added by this app) |
+| Commission % | Sales Person > Commission Rate |
+| Team for the leaderboard | The Sales Person's parent in the Sales Person tree |
+| Visits | **Sales Rep Visit** (new doctype: planned time, check-in, check-out) |
+| Incentive payouts | **Sales Rep Incentive Payout** (new doctype) |
+| Started today / days worked | HRMS Employee Checkin if installed and used, else visit check-ins |
+
+Field definitions are in each endpoint file's docstring and in `docs/MOBILE_API.md` section 6.
+Shared queries live in `sales_rep/utils/sales.py` (sold), `utils/targets.py` and `utils/visits.py`.
+A patch adds an index on Sales Team `(sales_person, parenttype)` so these stay fast.
+
 See [docs/MOBILE_API.md](docs/MOBILE_API.md) for the mobile app integration guide.
 
 ## Code layout
@@ -149,6 +184,9 @@ sales_rep/
       customer_listing.py       get_customers (list, filters, sort, overdue / order figures)
       customer_details.py       get_customer_overview (About + Insights)
       customer_transactions.py  get_customer_transactions (orders / invoices)
+    home/           Home tabs: header.py (shared), home_overview, home_targets, home_selling, home_work
+    results/        target_history, reports (+ send_report), incentives, leaderboard
+    alerts.py       notification bell
   utils/          shared helpers
     pagination.py         page/page_size parsing + pagination block (pure Python)
     rep.py                user -> Employee -> Sales Person, role checks
@@ -156,6 +194,9 @@ sales_rep/
     text.py               search cleaning, LIKE escaping, short address, flags (pure Python)
     dates.py              day/month helpers, order gap, days late (pure Python)
     transaction_status.py order / invoice app_status mapping (pure Python)
+    sales.py              "sold" queries (Sales Team on submitted Sales Orders), receivables
+    targets.py            monthly targets from Sales Person > Targets
+    visits.py             Sales Rep Visit queries, work start / days worked
   setup/
     demo.py         demo data + test fixtures
     install.py      Custom Fields created on install / migrate

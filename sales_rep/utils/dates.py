@@ -73,3 +73,66 @@ def average_days_late(pairs) -> int | None:
 	if not lates:
 		return None
 	return round(sum(lates) / len(lates))
+
+
+# ---------------------------------------------------------------- month periods
+
+
+def month_start(day: date) -> date:
+	return day.replace(day=1)
+
+
+def month_end(day: date) -> date:
+	following = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+	return following - timedelta(days=1)
+
+
+def add_months(day: date, months: int) -> date:
+	"""Same day `months` later (negative = earlier), clamped to the month's last day."""
+	index = day.year * 12 + day.month - 1 + months
+	year, month = divmod(index, 12)
+	first = date(year, month + 1, 1)
+	return first.replace(day=min(day.day, month_end(first).day))
+
+
+def same_days_last_month(today: date) -> tuple[date, date]:
+	"""1st of last month to the same day number (or its last day): "1 to 22 November"."""
+	start = add_months(month_start(today), -1)
+	return start, min(add_months(today, -1), month_end(start))
+
+
+def parse_month(value, today: date) -> date:
+	"""'YYYY-MM' (or empty for this month) -> first day of that month. Raises ValueError."""
+	if value in (None, ""):
+		return month_start(today)
+	text = str(value).strip()
+	try:
+		year, month = int(text[:4]), int(text[5:7])
+		if len(text) != 7 or text[4] != "-":
+			raise ValueError
+		return date(year, month, 1)
+	except ValueError:
+		raise ValueError("month must look like 2026-12") from None
+
+
+def month_progress(today: date) -> dict:
+	"""Days in the month, days gone (today counts) and days left after today."""
+	total = month_end(today).day
+	return {"days_in_month": total, "days_gone": today.day, "days_left": total - today.day}
+
+
+def recent_working_days(today: date, count: int = 6) -> list[date]:
+	"""The last `count` days up to today, Sundays skipped, oldest first."""
+	days, day = [], today
+	while len(days) < count:
+		if day.weekday() != 6:
+			days.append(day)
+		day -= timedelta(days=1)
+	return days[::-1]
+
+
+def percent_change(now: float, before: float) -> int | None:
+	"""Whole-number % change; None when there is nothing to compare with."""
+	if not before:
+		return None
+	return round((now / before - 1) * 100)
