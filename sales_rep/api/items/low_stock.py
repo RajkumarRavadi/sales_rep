@@ -63,6 +63,7 @@ def get_low_stock(
 	item_group=None,
 	search=None,
 	price_list=None,
+	customer=None,
 ) -> dict:
 	require_sales_rep()
 	try:
@@ -73,7 +74,7 @@ def get_low_stock(
 	with_out = True if include_out in (None, "") else flag(include_out, "include_out")
 	sort = choice(sort, SORTS, "sort")
 	group = resolve_item_group(item_group)
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 
 	item = item_table()
@@ -117,7 +118,7 @@ def get_low_stock(
 		.groupby(bin_.item_code)
 		.run()
 	)
-	rows = ordered(enrich(codes, price_list, today), codes)
+	rows = ordered(enrich(codes, price_list, today, customer), codes)
 	for row in rows:
 		reorder = float(level_by.get(row["item_code"]) or 0)
 		row["reorder_level"] = reorder or None

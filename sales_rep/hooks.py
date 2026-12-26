@@ -288,6 +288,11 @@ required_apps = ["erpnext"]
 auth_hooks = ["sales_rep.auth.validate_token"]
 
 # Make sure the "Sales Rep" role exists.
+doc_events = {
+	"Quotation": {"validate": "sales_rep.api.cart.rates.keep_rep_rates"},
+	"Sales Order": {"validate": "sales_rep.api.cart.rates.keep_rep_rates"},
+}
+
 after_install = ["sales_rep.auth.ensure_role", "sales_rep.setup.install.setup_custom_fields"]
 after_migrate = ["sales_rep.auth.ensure_role", "sales_rep.setup.install.setup_custom_fields"]
 

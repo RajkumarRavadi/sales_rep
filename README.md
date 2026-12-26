@@ -165,6 +165,23 @@ ERPNext's Sales Person-wise reports credit sales. All are GET for the signed-in 
 
 See `docs/MOBILE_API.md` section 8.
 
+## Cart and order APIs
+
+The cart is a draft Quotation marked `sales_rep_is_cart` (one per rep per customer). Prices come from
+ERPNext on every save; a rate the rep types (`sales_rep_rate` on the line) is kept by the
+`validate` hook in `api/cart/rates.py` on Quotation and Sales Order.
+
+| Endpoint | Screen |
+|---|---|
+| `GET sales_rep.api.cart.cart.get_cart?customer=` | Cart, order preview |
+| `POST sales_rep.api.cart.cart.update_cart` (`customer`, `changes` JSON) | Add / change / remove lines |
+| `POST sales_rep.api.cart.cart.clear_cart` (`customer`) | Empty the cart |
+| `GET sales_rep.api.cart.my_carts.get_my_carts` | Open carts across customers |
+| `POST sales_rep.api.cart.checkout.place_order` (`customer`, `place_as=order\|quote`, `delivery_date`, `note`) | Place order / save as quote |
+
+Item lists and item details take `customer` for that customer's prices and return `units[]`.
+See `docs/MOBILE_API.md` section 9.
+
 Data they read, and where to set it up in ERPNext:
 
 | What | Where |
@@ -218,6 +235,8 @@ sales_rep/
     alerts.py       notification bell
     items/          common.py, all_items, top_selling, overstock, low_stock, coming_soon,
                     item_categories, item_details
+    cart/           common.py, cart (get / update / clear), my_carts, checkout (place_order),
+                    rates.py (validate hook keeping rates the rep typed)
     transactions/   common.py (kinds, scope, status rules), transaction_listing, transaction_details,
                     workflow (status track from ERPNext Workflow or the document's progress)
   utils/          shared helpers

@@ -75,6 +75,7 @@ def get_top_selling(
 	search=None,
 	in_stock=None,
 	price_list=None,
+	customer=None,
 ) -> dict:
 	require_sales_rep()
 	try:
@@ -85,7 +86,7 @@ def get_top_selling(
 	sort = choice(sort, SORTS, "sort")
 	only_stock = flag(in_stock, "in_stock")
 	group = resolve_item_group(item_group)
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 	start = month_start(today) if period == "month" else today - timedelta(days=int(period) - 1)
 
@@ -118,5 +119,5 @@ def get_top_selling(
 				"sold_amount": round(float(amount or 0), 2),
 				"orders": int(orders or 0),
 			}
-	rows = ordered(enrich(codes, price_list, today), codes, extra)
+	rows = ordered(enrich(codes, price_list, today, customer), codes, extra)
 	return list_response(rows, request, total, price_list, period={"from": str(start), "to": str(today)})

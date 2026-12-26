@@ -7,6 +7,7 @@
         sort                name (default) | price_low | price_high | stock | newest
         in_stock            1 = only items with stock
         with_offer          1 = only items with an active offer
+        customer            optional: prices from this customer's price list and offers
         price_list          default: Selling Settings > Default Price List
 
 Response: {data[], pagination, price_list}. Rows are the shared minimal row (see common.py).
@@ -51,6 +52,7 @@ def get_all_items(
 	in_stock=None,
 	with_offer=None,
 	price_list=None,
+	customer=None,
 ) -> dict:
 	require_sales_rep()
 	try:
@@ -60,7 +62,7 @@ def get_all_items(
 	sort = choice(sort, SORTS, "sort")
 	only_stock, only_offer = flag(in_stock, "in_stock"), flag(with_offer, "with_offer")
 	group = resolve_item_group(item_group)
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 
 	item = item_table()
@@ -92,5 +94,5 @@ def get_all_items(
 		else [],
 	}[sort]
 	codes, total = page_of(query, item, request, order)
-	rows = ordered(enrich(codes, price_list, today), codes)
+	rows = ordered(enrich(codes, price_list, today, customer), codes)
 	return list_response(rows, request, total, price_list)

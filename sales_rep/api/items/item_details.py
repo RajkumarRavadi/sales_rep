@@ -3,7 +3,7 @@
     GET /api/method/sales_rep.api.items.item_details.get_item_details
         item_code   required
         customer    optional: adds what this customer bought last time, and customer-specific offers/prices
-        price_list  optional: which price is "the" price (default: the customer's, else Selling Settings)
+        price_list  optional: which price is "the" price (default: the customer's, or their group's, else Selling Settings)
 
 Response:
     item        code, name, group, brand, description (plain text), image, stock_uom, sales_uom,
@@ -36,6 +36,7 @@ from sales_rep.api.items.common import (
 	pick_price,
 	resolve_price_list,
 	sellable,
+	unit_prices,
 )
 from sales_rep.utils.dates import month_start
 from sales_rep.utils.rep import require_sales_rep
@@ -78,15 +79,14 @@ def get_item_details(item_code=None, customer=None, price_list=None) -> dict:
 	customer = (customer or "").strip() or None
 	if customer and not frappe.db.exists("Customer", customer):
 		frappe.throw(_("Customer {0} not found").format(customer), frappe.DoesNotExistError)
-	if not (price_list or "").strip() and customer:
-		price_list = frappe.db.get_value("Customer", customer, "default_price_list")
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 
 	prices = _prices(code, customer)
 	in_list = [p for p in prices if p["price_list"] == price_list and (p["customer"] in (None, customer))]
 	chosen = pick_price([{"uom": p["uom"], "rate": p["rate"]} for p in in_list], it.stock_uom)
 	best = offers_for([it], today, customer).get(code)
+	uoms = _uoms(it)
 
 	return {
 		"item": {
@@ -115,7 +115,16 @@ def get_item_details(item_code=None, customer=None, price_list=None) -> dict:
 		if chosen
 		else None,
 		"prices": prices,
-		"uoms": _uoms(it),
+		"uoms": uoms,
+		"units": unit_prices(
+			it,
+			[(u["uom"], u["factor"]) for u in uoms],
+			# The customer's own price comes last, so it wins over the general one for the same unit.
+			sorted(
+				[{"uom": p["uom"], "rate": p["rate"], "c": bool(p["customer"])} for p in in_list],
+				key=lambda p: p["c"],
+			),
+		),
 		"stock": _stock(code),
 		"incoming": _incoming(code, today),
 		"offers": _all_offers(it, today, customer),
@@ -393,5 +402,5 @@ def _similar(it, price_list: str | None, today) -> list[dict]:
 		.limit(SIMILAR_SHOWN)
 		.run()
 	]
-	rows = enrich(codes, price_list, today)
+	rows = enrich(codes, price_list, today, None)
 	return [rows[c] for c in codes if c in rows]

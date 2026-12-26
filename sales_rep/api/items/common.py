@@ -27,11 +27,31 @@ from sales_rep.utils.text import like_pattern, parse_flag
 # ---------------------------------------------------------------- inputs
 
 
-def resolve_price_list(price_list=None) -> str | None:
-	name = (price_list or "").strip() or frappe.db.get_single_value("Selling Settings", "selling_price_list")
+def resolve_price_list(price_list=None, customer=None) -> str | None:
+	"""The price list prices come from: the one asked for, else the customer's (or their customer
+	group's) default, else Selling Settings > Default Price List."""
+	name = (price_list or "").strip() or customer_price_list(customer)
+	name = name or frappe.db.get_single_value("Selling Settings", "selling_price_list")
 	if name and not frappe.db.exists("Price List", name):
 		frappe.throw(_("Price List {0} does not exist").format(name), frappe.ValidationError)
 	return name or None
+
+
+def customer_price_list(customer=None) -> str | None:
+	"""The customer's default selling price list, or their customer group's. 404 for an unknown customer."""
+	customer = (customer or "").strip()
+	if not customer:
+		return None
+	row = frappe.db.get_value("Customer", customer, ["default_price_list", "customer_group"], as_dict=True)
+	if not row:
+		frappe.throw(_("Customer {0} not found").format(customer), frappe.DoesNotExistError)
+	if row.default_price_list:
+		return row.default_price_list
+	return (
+		frappe.db.get_value("Customer Group", row.customer_group, "default_price_list")
+		if row.customer_group
+		else None
+	)
 
 
 def resolve_item_group(item_group=None) -> tuple[str, int, int] | None:
@@ -164,8 +184,14 @@ def page_of(query, item, page, order_terms: list[tuple]) -> tuple[list[str], int
 # ---------------------------------------------------------------- page enrichment
 
 
-def enrich(codes: list[str], price_list: str | None, today: date) -> dict[str, dict]:
-	"""Minimal list row for each item code, keyed by code. Five queries whatever the page size."""
+def enrich(
+	codes: list[str], price_list: str | None, today: date, customer: str | None = None
+) -> dict[str, dict]:
+	"""Minimal list row for each item code, keyed by code. Six queries whatever the page size.
+
+	`units` lists every UOM the item can be sold in with its price in the price list, so the app
+	can let the rep pick a unit and type a quantity in it.
+	"""
 	if not codes:
 		return {}
 	items = frappe.db.get_all(
@@ -176,7 +202,8 @@ def enrich(codes: list[str], price_list: str | None, today: date) -> dict[str, d
 	stock = stock_by_item(codes)
 	prices = prices_by_item(codes, price_list)
 	packs = pack_sizes(items)
-	offers = offers_for(items, today)
+	offers = offers_for(items, today, customer)
+	conversions = conversions_by_item(codes)
 
 	rows = {}
 	for it in items:
@@ -194,8 +221,47 @@ def enrich(codes: list[str], price_list: str | None, today: date) -> dict[str, d
 			"offer_price": offer_price(price["rate"], offer) if price and offer else None,
 			"offer": offer_label(offer) if offer else None,
 			"stock": round(stock.get(it.name, 0.0), 3),
+			"units": unit_prices(it, conversions.get(it.name, []), prices.get(it.name, [])),
 		}
 	return rows
+
+
+def conversions_by_item(codes: list[str]) -> dict[str, list[tuple[str, float]]]:
+	"""{item_code: [(uom, factor), ...]} from the items' UOM conversion tables."""
+	detail = frappe.qb.DocType("UOM Conversion Detail")
+	rows = (
+		frappe.qb.from_(detail)
+		.select(detail.parent, detail.uom, detail.conversion_factor)
+		.where(detail.parent.isin(codes) & (detail.parenttype == "Item"))
+		.orderby(detail.conversion_factor)
+		.run()
+	)
+	found: dict[str, list[tuple[str, float]]] = {}
+	for parent, uom, factor in rows:
+		found.setdefault(parent, []).append((uom, float(factor or 1)))
+	return found
+
+
+def unit_prices(it, conversions: list[tuple[str, float]], prices: list[dict]) -> list[dict]:
+	"""Each UOM with its factor and price: the UOM's own Item Price, else the stock price x factor.
+
+	`default` marks the unit the app starts with: the Sales UOM, else the stock UOM.
+	"""
+	units = [(it.stock_uom, 1.0)] + [(u, f) for u, f in conversions if u != it.stock_uom]
+	own = {p["uom"]: p["rate"] for p in prices if p["uom"]}
+	base = own.get(it.stock_uom)
+	if base is None:
+		base = next((p["rate"] for p in prices if not p["uom"]), None)
+	start = it.sales_uom if it.sales_uom in {u for u, _f in units} else it.stock_uom
+	return [
+		{
+			"uom": uom,
+			"factor": factor,
+			"rate": own.get(uom) if uom in own else (round(base * factor, 2) if base is not None else None),
+			"default": uom == start,
+		}
+		for uom, factor in units
+	]
 
 
 def ordered(rows: dict[str, dict], codes: list[str], extra: dict[str, dict] | None = None) -> list[dict]:

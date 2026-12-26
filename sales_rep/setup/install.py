@@ -51,6 +51,54 @@ CUSTOM_FIELDS = {
 			"insert_after": "sales_rep_target_bonus",
 		},
 	],
+	# The cart: a draft Quotation marked as the rep's cart for one customer (hidden from the Quotes tab).
+	"Quotation": [
+		{
+			"fieldname": "sales_rep_is_cart",
+			"label": "Sales Rep cart",
+			"fieldtype": "Check",
+			"insert_after": "order_type",
+			"read_only": 1,
+			"no_copy": 1,
+			"hidden": 1,
+			"description": "An open cart in the Sales Rep app. Cleared when the rep places it as an order or a quote.",
+		},
+		{
+			"fieldname": "sales_rep_order_note",
+			"label": "Note from the sales rep",
+			"fieldtype": "Small Text",
+			"insert_after": "sales_rep_is_cart",
+		},
+	],
+	"Sales Order": [
+		{
+			"fieldname": "sales_rep_order_note",
+			"label": "Note from the sales rep",
+			"fieldtype": "Small Text",
+			"insert_after": "order_type",
+		},
+	],
+	# A price the rep typed for one line. Kept over price lists and pricing rules on every save.
+	"Quotation Item": [
+		{
+			"fieldname": "sales_rep_rate",
+			"label": "Rate set by sales rep",
+			"fieldtype": "Currency",
+			"options": "currency",
+			"insert_after": "rate",
+			"description": "Set in the Sales Rep app. When set, this rate is used instead of the price list and pricing rules.",
+		},
+	],
+	"Sales Order Item": [
+		{
+			"fieldname": "sales_rep_rate",
+			"label": "Rate set by sales rep",
+			"fieldtype": "Currency",
+			"options": "currency",
+			"insert_after": "rate",
+			"description": "Set in the Sales Rep app. When set, this rate is used instead of the price list and pricing rules.",
+		},
+	],
 }
 
 

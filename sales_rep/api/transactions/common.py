@@ -88,6 +88,9 @@ def base_filter(kind: Kind, t) -> Criterion:
 		conditions.append(t.is_return == (1 if kind.is_return else 0))
 	if kind.key == "payments":
 		conditions += [t.payment_type == "Receive", t.party_type == "Customer"]
+	if kind.key == "quotes":
+		# Open carts are draft Quotations too; they live on the Cart screen, not here.
+		conditions.append(Coalesce(t.sales_rep_is_cart, 0) == 0)
 	return Criterion.all(conditions) if conditions else None
 
 

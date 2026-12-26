@@ -711,7 +711,48 @@ Fetched live for each document:
 
 Draw `steps` as the stepper; when `stopped` is set, show it as a card instead of the stepper.
 
-## 9. Suggested app flow
+## 9. Cart and placing orders
+
+The cart is a draft Quotation for one customer, marked as the rep's cart (custom field `sales_rep_is_cart`), so it stays out of the Quotes tab. One open cart per rep per customer; it is created by the first item and deleted when the last one is removed. Prices are always ERPNext's: the customer's price list (or their customer group's, else the default), pricing rules (discounts and free items), taxes and rounding are worked out on every save.
+
+### 9.1 Prices for the customer in item lists and item detail
+
+Every item list and `get_item_details` take `customer`: prices then come from that customer's price list and offers include their pricing rules. Each list row and the item detail have `units[]`: `{uom, factor, rate, default}`, every unit the item is sold in with its price (the unit's own Item Price, else the stock price × factor). `default` is the unit to start with (Sales UOM, else stock UOM). The exact price after quantity-based rules comes back from the cart.
+
+### 9.2 Cart: `sales_rep.api.cart.cart`
+
+| Call | |
+|---|---|
+| `GET get_cart?customer=` | the cart plus `customer` (address, credit limit, outstanding, credit left, over_credit_by) |
+| `POST update_cart` `customer`, `changes` | change lines, one save per call |
+| `POST clear_cart` `customer` | delete the cart |
+
+`changes` is a JSON list; each change sets one line's **final state**, keyed by `item_code` + `uom`:
+```json
+[{"item_code": "LED9", "uom": "Box", "qty": 3},
+ {"item_code": "WIRE", "uom": "Nos", "qty": 4, "rate": 1700, "note": "Cut in 10 m pieces"},
+ {"item_code": "MCB16", "uom": "Nos", "qty": 0}]
+```
+`qty` 0 removes the line; `rate` is a price the rep typed (any price above 0; `null` goes back to the list price and pricing rules); `note` is the line's note. Changing a line's unit = `qty: 0` on the old unit and the qty on the new one.
+
+The response is the whole cart: `cart` (null when empty), `count`, `currency`, `price_list`, `note`, `lines[]` (`line, item_code, item_name, image, uom, qty, conversion_factor, stock_uom, price_list_rate, rate, amount, discount_percentage, rep_rate, note, is_free_item, offer, stock, short_by`), `totals` (same as the transaction detail), `warnings[]` (`kind: stock | credit`, `text`).
+
+**Making it feel instant:** update the screen straight away from your own state (qty × the unit price you know), send the latest state of every changed line about 300 ms after the last tap (one `update_cart` at a time, the next batch waits for the reply), and replace your numbers with the response: it has the real rate after pricing rules, free items, taxes and totals. Because changes are final states, a retry never doubles a quantity.
+
+### 9.3 Open carts: `GET sales_rep.api.cart.my_carts.get_my_carts`
+
+`data[]`: `cart, customer, customer_name, count, amount, currency, updated_on`, newest first.
+
+### 9.4 Place: `POST sales_rep.api.cart.checkout.place_order`
+
+`customer`, `place_as` = `order` (default) or `quote`, `delivery_date` (YYYY-MM-DD, default tomorrow, orders only), `note` (for the office / warehouse).
+
+- **order**: the cart Quotation is submitted and a **draft Sales Order** (docstatus 0, for review) is made from it with ERPNext's mapping, so the order shows which quote it came from. Typed rates carry over. If the customer has no Sales Team, the rep's Sales Person gets 100%.
+- **quote**: the cart becomes a normal draft Quotation.
+
+Returns `{doctype, name, quotation, amount}`: open it with `transaction_details.get_transaction`. Stock and credit only warn.
+
+## 10. Suggested app flow
 
 1. **First launch:** create and persist a UUID `device_id`.
 2. **App start:** token stored? → `GET me` → 200: home screen; 401: login screen.
@@ -727,7 +768,7 @@ Draw `steps` as the stepper; when `stopped` is set, show it as a card instead of
 8. **Global HTTP layer:** add the bearer header; on 401 from any non-login call, clear the token
    and route to login.
 
-## 10. Test account
+## 11. Test account
 
 A test Sales Rep user exists (`Pravas`, linked to Sales Person `Pravas`). Get the password from
 the backend team; never commit it to the app repo. A Postman collection, "Sales Rep API", has

@@ -73,6 +73,7 @@ def get_overstock(
 	search=None,
 	with_offer=None,
 	price_list=None,
+	customer=None,
 ) -> dict:
 	require_sales_rep()
 	try:
@@ -83,7 +84,7 @@ def get_overstock(
 	sort = choice(sort, SORTS, "sort")
 	only_offer = flag(with_offer, "with_offer")
 	group = resolve_item_group(item_group)
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 
 	item = item_table()
@@ -121,7 +122,7 @@ def get_overstock(
 			frappe.qb.from_(sold).select(sold.item_code, sold.qty).where(sold.item_code.isin(codes)).run()
 		):
 			extra[code] = {"sold_90_days": round(float(sold_90 or 0), 3)}
-	rows = ordered(enrich(codes, price_list, today), codes)
+	rows = ordered(enrich(codes, price_list, today, customer), codes)
 	for row in rows:
 		sold_90 = (extra.get(row["item_code"]) or {}).get("sold_90_days", 0.0)
 		row["sold_90_days"] = sold_90

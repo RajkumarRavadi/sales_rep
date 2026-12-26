@@ -61,7 +61,7 @@ def pending_receipts():
 
 @frappe.whitelist(methods=["GET"])
 def get_coming_soon(
-	page=None, page_size=None, sort=None, item_group=None, search=None, price_list=None
+	page=None, page_size=None, sort=None, item_group=None, search=None, price_list=None, customer=None
 ) -> dict:
 	require_sales_rep()
 	try:
@@ -70,7 +70,7 @@ def get_coming_soon(
 		frappe.throw(str(error), frappe.ValidationError)
 	sort = choice(sort, SORTS, "sort")
 	group = resolve_item_group(item_group)
-	price_list = resolve_price_list(price_list)
+	price_list = resolve_price_list(price_list, customer)
 	today = frappe.utils.getdate()
 
 	item = item_table()
@@ -96,5 +96,5 @@ def get_coming_soon(
 				"incoming_qty": round(float(incoming or 0), 3),
 				"late": bool(day and day < today),
 			}
-	rows = ordered(enrich(codes, price_list, today), codes, extra)
+	rows = ordered(enrich(codes, price_list, today, customer), codes, extra)
 	return list_response(rows, request, total, price_list)
