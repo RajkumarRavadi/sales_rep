@@ -38,3 +38,19 @@ class TestShortAddress(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestParseFlag(unittest.TestCase):
+	def test_true_and_false_values(self):
+		from sales_rep.utils.text import parse_flag
+
+		for value in ("1", "true", "Yes", " on ", True):
+			self.assertTrue(parse_flag(value, "overdue"))
+		for value in (None, "", "0", "false", "NO", "off", False):
+			self.assertFalse(parse_flag(value, "overdue"))
+
+	def test_rejects_other_values(self):
+		from sales_rep.utils.text import parse_flag
+
+		with self.assertRaisesRegex(ValueError, "overdue"):
+			parse_flag("maybe", "overdue")

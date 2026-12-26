@@ -5,6 +5,7 @@ bench --site <site> run-tests --module sales_rep.tests.test_customer_api
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, getdate
 
 from sales_rep.api.customer import get_customers
 from sales_rep.services.customer import list_customers
@@ -14,7 +15,56 @@ from sales_rep.utils.pagination import PageRequest
 PREFIX = "SR Test"
 REP_USER = "sr-test-rep@example.com"
 PLAIN_USER = "sr-test-plain@example.com"
-ROW_FIELDS = {"customer", "customer_name", "mobile_no", "territory", "address", "city", "pincode", "image"}
+ROW_FIELDS = {
+	"customer",
+	"customer_name",
+	"mobile_no",
+	"territory",
+	"address",
+	"city",
+	"pincode",
+	"image",
+	"overdue_amount",
+	"overdue_days",
+	"last_order_date",
+	"days_since_last_order",
+	"orders_last_30_days",
+}
+TODAY = getdate()  # real today, so the endpoint test (which uses today) agrees
+
+
+def insert_invoice(customer, outstanding, due_date, docstatus=1):
+	"""Bare submitted Sales Invoice row: only the fields the list reads (no GL, no items)."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Sales Invoice",
+			"customer": customer,
+			"posting_date": add_days(due_date, -30),
+			"due_date": due_date,
+			"outstanding_amount": outstanding,
+			"grand_total": outstanding,
+			"docstatus": docstatus,
+		}
+	)
+	doc.name = frappe.generate_hash(length=12)
+	doc.db_insert()
+	return doc.name
+
+
+def insert_order(customer, transaction_date, docstatus=1):
+	"""Bare submitted Sales Order row: only the fields the list reads."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Sales Order",
+			"customer": customer,
+			"transaction_date": transaction_date,
+			"delivery_date": transaction_date,
+			"docstatus": docstatus,
+		}
+	)
+	doc.name = frappe.generate_hash(length=12)
+	doc.db_insert()
+	return doc.name
 
 
 class TestCustomerList(IntegrationTestCase):
@@ -189,7 +239,7 @@ class TestCustomerEndpoint(IntegrationTestCase):
 		frappe.set_user("Administrator")
 		person = ensure_sales_person(f"{PREFIX} Rep")
 		response = get_customers(sales_person=person, search=PREFIX, page_size="50")
-		self.assertEqual(response["sales_person"], person)
+		self.assertEqual(response["filters"], {"sales_person": person, "overdue": False})
 		self.assertEqual(response["pagination"]["total"], 5)
 
 	def test_unknown_sales_person_is_rejected(self):
@@ -203,10 +253,86 @@ class TestCustomerEndpoint(IntegrationTestCase):
 			get_customers(page="abc")
 		with self.assertRaises(frappe.ValidationError):
 			get_customers(sort="price")
+		with self.assertRaises(frappe.ValidationError):
+			get_customers(overdue="maybe")
 
 	def test_manager_response_shape(self):
 		frappe.set_user("Administrator")
 		response = get_customers(page="1", page_size="5")
-		self.assertEqual(set(response), {"data", "pagination"})
+		self.assertEqual(set(response), {"data", "pagination", "filters"})
 		self.assertEqual(response["pagination"]["page_size"], 5)
 		self.assertLessEqual(len(response["data"]), 5)
+
+
+class TestCustomerFigures(IntegrationTestCase):
+	"""Overdue, last order and recent-order figures, and the overdue filter."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.person = ensure_sales_person(f"{PREFIX} Figures Rep")
+		cls.other = ensure_sales_person(f"{PREFIX} Figures Other")
+		cls.late = create_customer(f"{PREFIX} Fig - Late Payer", cls.person)
+		cls.good = create_customer(f"{PREFIX} Fig - Good Payer", cls.person)
+		cls.late_other = create_customer(f"{PREFIX} Fig - Late Other Rep", cls.other)
+
+		# late: two overdue invoices (oldest due 25 days ago), one not yet due, one paid, one draft
+		insert_invoice(cls.late, 1000, add_days(TODAY, -25))
+		insert_invoice(cls.late, 500.5, add_days(TODAY, -3))
+		insert_invoice(cls.late, 9999, add_days(TODAY, 5))  # not due yet
+		insert_invoice(cls.late, 0, add_days(TODAY, -40))  # fully paid
+		insert_invoice(cls.late, 7777, add_days(TODAY, -40), docstatus=0)  # draft
+		insert_invoice(cls.late_other, 200, add_days(TODAY, -1))
+		insert_invoice(cls.good, 300, add_days(TODAY, 10))  # outstanding but not overdue
+
+		# orders: late has 2 in the window + 1 older; good only an old one; a draft is ignored
+		insert_order(cls.late, add_days(TODAY, -2))
+		insert_order(cls.late, add_days(TODAY, -30))  # first day of the window counts
+		insert_order(cls.late, add_days(TODAY, -31))
+		insert_order(cls.good, add_days(TODAY, -90))
+		insert_order(cls.good, add_days(TODAY, -1), docstatus=0)  # draft
+
+	def _rows(self, **kwargs):
+		kwargs.setdefault("search", f"{PREFIX} Fig")
+		rows, total = list_customers(PageRequest(1, 50), today=TODAY, **kwargs)
+		return {r["customer"]: r for r in rows}, total
+
+	def test_figures_per_customer(self):
+		rows, _ = self._rows()
+		late, good = rows[self.late], rows[self.good]
+		self.assertEqual(late["overdue_amount"], 1500.5)
+		self.assertEqual(late["overdue_days"], 25)
+		self.assertEqual(late["last_order_date"], str(add_days(TODAY, -2)))
+		self.assertEqual(late["days_since_last_order"], 2)
+		self.assertEqual(late["orders_last_30_days"], 2)
+		self.assertEqual(good["overdue_amount"], 0)
+		self.assertEqual(good["overdue_days"], 0)
+		self.assertEqual(good["days_since_last_order"], 90)
+		self.assertEqual(good["orders_last_30_days"], 0)
+
+	def test_customer_without_orders(self):
+		rows, _ = self._rows()
+		other = rows[self.late_other]
+		self.assertIsNone(other["last_order_date"])
+		self.assertIsNone(other["days_since_last_order"])
+		self.assertEqual(other["orders_last_30_days"], 0)
+
+	def test_overdue_filter_alone(self):
+		rows, total = self._rows(overdue_only=True)
+		self.assertEqual(set(rows), {self.late, self.late_other})
+		self.assertEqual(total, 2)
+
+	def test_overdue_filter_with_sales_person(self):
+		rows, total = self._rows(overdue_only=True, sales_person=self.person)
+		self.assertEqual(set(rows), {self.late})
+		self.assertEqual(total, 1)
+
+	def test_sort_by_overdue_amount(self):
+		rows, _ = list_customers(PageRequest(1, 50), search=f"{PREFIX} Fig", sort="overdue", today=TODAY)
+		self.assertEqual([r["customer"] for r in rows], [self.late, self.late_other, self.good])
+
+	def test_endpoint_overdue_flag(self):
+		frappe.set_user("Administrator")
+		response = get_customers(overdue="1", sales_person=self.person, search=f"{PREFIX} Fig")
+		self.assertEqual(response["filters"], {"sales_person": self.person, "overdue": True})
+		self.assertEqual(response["pagination"]["total"], 1)

@@ -88,17 +88,41 @@ Authorization: Bearer sr_<session>.<secret>
 | `page` | 1 | 1-based |
 | `page_size` | 20 | 1–50 |
 | `search` | — | name, customer ID or mobile, "contains" |
-| `sort` | `name` | `name` (A–Z) or `recent` (last modified first) |
+| `sort` | `name` | `name` (A–Z), `recent` (last modified first), `overdue` (highest overdue amount first) |
 | `sales_person` | — | omit = all customers; a Sales Person name (e.g. `Pravas`) = only their customers; `me` = the signed-in rep's own customers |
+| `overdue` | `0` | `1` = only customers with an overdue invoice |
 
-Response (`message`): `data` = rows with `customer`, `customer_name`, `mobile_no`, `territory`,
-`address` (one line), `city`, `pincode`, `image`; `pagination` = `page`, `page_size`, `total`,
-`total_pages`, `has_next`, `has_previous`.
+Filters combine, so the app's screens are:
 
-Without `sales_person` the API returns every enabled customer. With it, only customers whose
-**Sales Team** table includes that Sales Person; the response then also echoes `sales_person`.
-`me` resolves user → Employee (`user_id`) → Sales Person (`employee`); if that chain is missing the
-response is an empty list plus a `warning`. An unknown Sales Person name returns HTTP 417.
+| Screen | Query |
+|---|---|
+| All customers | *(no filter)* |
+| My customers | `sales_person=me` |
+| All overdue customers | `overdue=1` |
+| My overdue customers | `sales_person=me&overdue=1` |
+
+Response (`message`):
+- `data`: rows with `customer`, `customer_name`, `mobile_no`, `territory`, `address` (one line),
+  `city`, `pincode`, `image`, plus the sales figures below.
+- `pagination`: `page`, `page_size`, `total`, `total_pages`, `has_next`, `has_previous`.
+- `filters`: the filters that were applied, `{"sales_person": "Pravas" | null, "overdue": true | false}`.
+
+Sales figures per row:
+
+| Field | Meaning |
+|---|---|
+| `overdue_amount` | Sum of `outstanding_amount` on submitted Sales Invoices whose `due_date` is before today |
+| `overdue_days` | Days since the oldest overdue invoice's due date (0 if nothing is overdue) |
+| `last_order_date` | Latest `transaction_date` of a submitted Sales Order (null if none) |
+| `days_since_last_order` | Days since `last_order_date` (null if no orders) |
+| `orders_last_30_days` | Submitted Sales Orders dated today − 30 days or later |
+
+Drafts and cancelled documents are not counted. Amounts are as stored on the invoices (no
+currency conversion).
+
+`sales_person` filters on the customer's **Sales Team** table. `me` resolves user → Employee
+(`user_id`) → Sales Person (`employee`); if that chain is missing the response is an empty list
+plus a `warning`. An unknown Sales Person name, a bad `sort` or a bad `overdue` value returns HTTP 417.
 
 ## Code layout
 
@@ -108,11 +132,13 @@ sales_rep/
     auth.py       login / logout / me / sessions
     customer.py   get_customers
   services/     database queries and business rules, no HTTP
-    customer.py
+    customer.py        list query, filters, sort
+    customer_stats.py  overdue / last order / orders-in-30-days figures
   utils/        shared helpers
     pagination.py  page/page_size parsing + pagination block (pure Python)
     rep.py         user -> Employee -> Sales Person, role checks
-    text.py        search cleaning, LIKE escaping, short address (pure Python)
+    text.py        search cleaning, LIKE escaping, short address, flags (pure Python)
+    dates.py       days-since and order-window helpers (pure Python)
   setup/demo.py demo data + test fixtures
   tests/        unit tests (pure) and integration tests (need a site)
   auth.py       bearer-token validation (auth_hooks)
@@ -126,7 +152,7 @@ bench --site <site> set-config allow_tests true
 bench --site <site> run-tests --app sales_rep
 
 # pure unit tests only, no site needed
-python -m unittest sales_rep.tests.test_pagination sales_rep.tests.test_text
+python -m unittest sales_rep.tests.test_pagination sales_rep.tests.test_text sales_rep.tests.test_dates
 ```
 
 ## Demo data
