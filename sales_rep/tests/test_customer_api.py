@@ -10,7 +10,6 @@ from sales_rep.api.customer import get_customers
 from sales_rep.services.customer import list_customers
 from sales_rep.setup.demo import create_customer, ensure_sales_person
 from sales_rep.utils.pagination import PageRequest
-from sales_rep.utils.rep import RepContext
 
 PREFIX = "SR Test"
 REP_USER = "sr-test-rep@example.com"
@@ -52,47 +51,49 @@ class TestCustomerList(IntegrationTestCase):
 		cls.disabled = make("Disabled Customer", cls.sales_person)
 		frappe.db.set_value("Customer", cls.disabled, "disabled", 1)
 
-		cls.rep = RepContext(user=REP_USER, employee=None, sales_person=cls.sales_person, is_manager=False)
 		cls.mine = {cls.alpha, cls.bravo, cls.charlie, cls.delta, cls.echo}
 
 	# ---------------------------------------------------------------- scoping
 
-	def _all_pages(self, context, page_size=2, **kwargs):
+	def _all_pages(self, sales_person=None, page_size=2, **kwargs):
 		names, page = [], 1
 		while True:
-			rows, total = list_customers(context, PageRequest(page, page_size), **kwargs)
+			rows, total = list_customers(PageRequest(page, page_size), sales_person=sales_person, **kwargs)
 			if not rows:
 				return names, total
 			names += [r["customer"] for r in rows]
 			page += 1
 
-	def test_rep_sees_only_assigned_enabled_customers(self):
-		names, total = self._all_pages(self.rep, search=PREFIX)
+	def test_filter_returns_only_that_sales_persons_enabled_customers(self):
+		names, total = self._all_pages(self.sales_person, search=PREFIX)
 		self.assertEqual(set(names), self.mine)
 		self.assertEqual(total, 5)
 
-	def test_unlinked_rep_sees_nothing(self):
-		unlinked = RepContext(user=REP_USER, employee=None, sales_person=None, is_manager=False)
-		self.assertEqual(list_customers(unlinked, PageRequest(1, 20)), ([], 0))
+	def test_no_filter_returns_all_enabled_customers(self):
+		names, total = self._all_pages(None, page_size=50, search=PREFIX)
+		self.assertEqual(set(names), self.mine | {self.foreign})
+		self.assertEqual(total, 6)
 
-	def test_manager_sees_other_reps_customers(self):
-		manager = RepContext(user="Administrator", employee=None, sales_person=None, is_manager=True)
-		names, _ = self._all_pages(manager, page_size=50, search=PREFIX)
-		self.assertIn(self.foreign, names)
-		self.assertNotIn(self.disabled, names)
+	def test_filter_by_other_sales_person(self):
+		names, _ = self._all_pages(self.other_person, page_size=50, search=PREFIX)
+		self.assertEqual(names, [self.foreign])
 
 	# ------------------------------------------------------------- pagination
 
 	def test_pages_of_two_never_repeat_or_skip(self):
-		names, total = self._all_pages(self.rep, page_size=2, search=PREFIX)
+		names, total = self._all_pages(self.sales_person, page_size=2, search=PREFIX)
 		self.assertEqual(len(names), total)
 		self.assertEqual(len(names), len(set(names)))
 
 	def test_page_past_the_end_is_empty_with_total(self):
-		self.assertEqual(list_customers(self.rep, PageRequest(99, 20), search=PREFIX), ([], 5))
+		self.assertEqual(
+			list_customers(sales_person=self.sales_person, page=PageRequest(99, 20), search=PREFIX), ([], 5)
+		)
 
 	def test_sort_by_name_is_alphabetical(self):
-		rows, _ = list_customers(self.rep, PageRequest(1, 50), search=PREFIX, sort="name")
+		rows, _ = list_customers(
+			sales_person=self.sales_person, page=PageRequest(1, 50), search=PREFIX, sort="name"
+		)
 		titles = [r["customer_name"] for r in rows]
 		self.assertEqual(titles, sorted(titles, key=str.lower))
 
@@ -100,12 +101,14 @@ class TestCustomerList(IntegrationTestCase):
 		frappe.db.set_value(
 			"Customer", self.charlie, "modified", frappe.utils.add_days(frappe.utils.now(), 1)
 		)
-		rows, _ = list_customers(self.rep, PageRequest(1, 50), search=PREFIX, sort="recent")
+		rows, _ = list_customers(
+			sales_person=self.sales_person, page=PageRequest(1, 50), search=PREFIX, sort="recent"
+		)
 		self.assertEqual(rows[0]["customer"], self.charlie)
 
 	def test_unknown_sort_is_rejected(self):
 		with self.assertRaises(ValueError):
-			list_customers(self.rep, PageRequest(1, 20), sort="price")
+			list_customers(sales_person=self.sales_person, page=PageRequest(1, 20), sort="price")
 
 	# ------------------------------------------------------------------ search
 
@@ -115,17 +118,17 @@ class TestCustomerList(IntegrationTestCase):
 			(self.bravo, self.bravo),
 			("9000000002", self.bravo),
 		):
-			rows, _ = list_customers(self.rep, PageRequest(1, 20), search=term)
+			rows, _ = list_customers(sales_person=self.sales_person, page=PageRequest(1, 20), search=term)
 			self.assertIn(expected, [r["customer"] for r in rows], term)
 
 	def test_search_treats_wildcards_literally(self):
-		rows, _ = list_customers(self.rep, PageRequest(1, 20), search="50%_Off")
+		rows, _ = list_customers(sales_person=self.sales_person, page=PageRequest(1, 20), search="50%_Off")
 		self.assertEqual([r["customer"] for r in rows], [self.delta])
 
 	# ------------------------------------------------------------------- shape
 
 	def test_rows_have_exactly_the_list_fields(self):
-		rows, _ = list_customers(self.rep, PageRequest(1, 50), search=PREFIX)
+		rows, _ = list_customers(sales_person=self.sales_person, page=PageRequest(1, 50), search=PREFIX)
 		for row in rows:
 			self.assertEqual(set(row), ROW_FIELDS)
 
@@ -143,7 +146,7 @@ class TestCustomerList(IntegrationTestCase):
 		self.assertEqual((row["address"], row["city"], row["pincode"]), (None, None, None))
 
 	def _row(self, customer):
-		rows, _ = list_customers(self.rep, PageRequest(1, 50), search=PREFIX)
+		rows, _ = list_customers(sales_person=self.sales_person, page=PageRequest(1, 50), search=PREFIX)
 		return next(r for r in rows if r["customer"] == customer)
 
 
@@ -169,12 +172,30 @@ class TestCustomerEndpoint(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			get_customers()
 
-	def test_unlinked_rep_gets_empty_list_with_warning(self):
+	def test_rep_gets_all_customers_by_default(self):
 		frappe.set_user(REP_USER)
-		response = get_customers()
+		response = get_customers(page_size="1")
+		self.assertNotIn("warning", response)
+		self.assertGreaterEqual(response["pagination"]["total"], 1)
+
+	def test_unlinked_rep_asking_for_me_gets_warning(self):
+		frappe.set_user(REP_USER)
+		response = get_customers(sales_person="me")
 		self.assertEqual(response["data"], [])
 		self.assertEqual(response["pagination"]["total"], 0)
 		self.assertIn("warning", response)
+
+	def test_named_sales_person_filter(self):
+		frappe.set_user("Administrator")
+		person = ensure_sales_person(f"{PREFIX} Rep")
+		response = get_customers(sales_person=person, search=PREFIX, page_size="50")
+		self.assertEqual(response["sales_person"], person)
+		self.assertEqual(response["pagination"]["total"], 5)
+
+	def test_unknown_sales_person_is_rejected(self):
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			get_customers(sales_person="No Such Person 404")
 
 	def test_validation_errors(self):
 		frappe.set_user("Administrator")

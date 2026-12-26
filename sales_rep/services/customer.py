@@ -5,13 +5,12 @@ from frappe.query_builder import Order
 from frappe.query_builder.functions import Count
 
 from sales_rep.utils.pagination import PageRequest
-from sales_rep.utils.rep import RepContext
 from sales_rep.utils.text import like_pattern, short_address
 
 SORTS = ("name", "recent")
 
 
-def _base_query(context: RepContext, search: str | None):
+def _base_query(sales_person: str | None, search: str | None):
 	customer = frappe.qb.DocType("Customer")
 	address = frappe.qb.DocType("Address")
 	sales_team = frappe.qb.DocType("Sales Team")
@@ -23,11 +22,11 @@ def _base_query(context: RepContext, search: str | None):
 		.where(customer.disabled == 0)
 	)
 
-	if not context.is_manager:
+	if sales_person:
 		assigned = (
 			frappe.qb.from_(sales_team)
 			.select(sales_team.parent)
-			.where((sales_team.parenttype == "Customer") & (sales_team.sales_person == context.sales_person))
+			.where((sales_team.parenttype == "Customer") & (sales_team.sales_person == sales_person))
 		)
 		query = query.where(customer.name.isin(assigned))
 
@@ -43,21 +42,20 @@ def _base_query(context: RepContext, search: str | None):
 
 
 def list_customers(
-	context: RepContext,
 	page: PageRequest,
 	search: str | None = None,
 	sort: str = "name",
+	sales_person: str | None = None,
 ) -> tuple[list[dict], int]:
-	"""Return (rows, total) for one page of the rep's customers.
+	"""Return (rows, total) for one page of customers.
 
-	A rep with no Sales Person (and not a manager) sees nothing.
+	All enabled customers by default; only those whose Sales Team includes
+	`sales_person` when it is given.
 	"""
 	if sort not in SORTS:
 		raise ValueError(f"sort must be one of: {', '.join(SORTS)}")
-	if not context.is_manager and not context.is_linked:
-		return [], 0
 
-	query, customer, address = _base_query(context, search)
+	query, customer, address = _base_query(sales_person, search)
 
 	total = query.select(Count(customer.name)).run()[0][0]
 	if not total or page.offset >= total:

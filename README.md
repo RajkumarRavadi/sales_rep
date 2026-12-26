@@ -89,14 +89,16 @@ Authorization: Bearer sr_<session>.<secret>
 | `page_size` | 20 | 1–50 |
 | `search` | — | name, customer ID or mobile, "contains" |
 | `sort` | `name` | `name` (A–Z) or `recent` (last modified first) |
+| `sales_person` | — | omit = all customers; a Sales Person name (e.g. `Pravas`) = only their customers; `me` = the signed-in rep's own customers |
 
 Response (`message`): `data` = rows with `customer`, `customer_name`, `mobile_no`, `territory`,
 `address` (one line), `city`, `pincode`, `image`; `pagination` = `page`, `page_size`, `total`,
 `total_pages`, `has_next`, `has_previous`.
 
-A rep sees customers whose **Sales Team** includes their Sales Person (user → Employee →
-Sales Person). Sales Manager / System Manager see all. A rep with no Sales Person gets an empty
-list plus a `warning`.
+Without `sales_person` the API returns every enabled customer. With it, only customers whose
+**Sales Team** table includes that Sales Person; the response then also echoes `sales_person`.
+`me` resolves user → Employee (`user_id`) → Sales Person (`employee`); if that chain is missing the
+response is an empty list plus a `warning`. An unknown Sales Person name returns HTTP 417.
 
 ## Code layout
 
