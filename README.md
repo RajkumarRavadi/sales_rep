@@ -171,6 +171,25 @@ Field definitions are in each endpoint file's docstring and in `docs/MOBILE_API.
 Shared queries live in `sales_rep/utils/sales.py` (sold), `utils/targets.py` and `utils/visits.py`.
 A patch adds an index on Sales Team `(sales_person, parenttype)` so these stay fast.
 
+## Item APIs
+
+One file per page in `sales_rep/api/items/`, plus `common.py` (row shape, price, stock, pack and
+offer lookups shared by all of them). Lists pick and order item codes in one paginated SQL query and
+then load prices, stock, pack size and offers for that page only.
+
+| Endpoint | Page | Sorts | Filters |
+|---|---|---|---|
+| `items.all_items.get_all_items` | All items, a category, search / barcode | name, price_low, price_high, stock, newest | search, item_group, in_stock, with_offer |
+| `items.top_selling.get_top_selling` | Top | qty, amount | period (month, 30, 90), item_group, search, in_stock |
+| `items.overstock.get_overstock` | Overstock | stock, cover | cover_days, item_group, search, with_offer |
+| `items.low_stock.get_low_stock` | Low | stock, name | low_qty, include_out, item_group, search |
+| `items.coming_soon.get_coming_soon` | Soon | arrival, name | item_group, search |
+| `items.item_categories.get_categories` | Categories | | parent |
+| `items.item_details.get_item_details` | Item detail | | item_code, customer, price_list |
+
+All lists take `page`, `page_size` (1-50, default 20) and `price_list` (default: Selling Settings).
+Definitions are in each file's docstring and `docs/MOBILE_API.md` section 7.
+
 See [docs/MOBILE_API.md](docs/MOBILE_API.md) for the mobile app integration guide.
 
 ## Code layout
@@ -187,6 +206,8 @@ sales_rep/
     home/           Home tabs: header.py (shared), home_overview, home_targets, home_selling, home_work
     results/        target_history, reports (+ send_report), incentives, leaderboard
     alerts.py       notification bell
+    items/          common.py, all_items, top_selling, overstock, low_stock, coming_soon,
+                    item_categories, item_details
   utils/          shared helpers
     pagination.py         page/page_size parsing + pagination block (pure Python)
     rep.py                user -> Employee -> Sales Person, role checks

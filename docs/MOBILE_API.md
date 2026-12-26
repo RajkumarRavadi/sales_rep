@@ -594,7 +594,76 @@ Ranked by percent of each rep's own target. `gap_to_next` is null for first plac
 
 No API: a fixed menu.
 
-## 7. Suggested app flow
+## 7. Items
+
+Five lists share one row shape and paging. Each is its own endpoint because each has its own filters
+and sorts. Prices come from `price_list` (default: Selling Settings > Default Price List).
+
+Common list params: `page`, `page_size` (1-50, default 20), `price_list`. Common response:
+`{ "data": [rows], "pagination": { page, page_size, total, total_pages, has_next, has_previous }, "price_list": "Standard Selling" }`.
+
+**List row** (minimal):
+
+```json
+{
+  "item_code": "EL-LED-09", "item_name": "LED bulb 9 W", "item_group": "Lighting", "image": null,
+  "uom": "Nos", "pack": { "uom": "Box", "factor": 10 },
+  "price": 65.0, "price_uom": "Nos", "offer_price": 58.5,
+  "offer": { "kind": "discount", "label": "10% off", "discount_percentage": 10, "discount_amount": null, "rate": null, "min_qty": 0, "title": "Lighting offer", "until": "2026-12-31" },
+  "stock": 240.0
+}
+```
+
+- `pack` is the sales UOM ("Box of 10"); null when the item sells in its stock UOM.
+- `price` is per `price_uom`; null when the item has no price in that list.
+- `offer_price` is set only for a plain discount with no minimum quantity; show it with the list price struck out.
+- `offer.kind`: `discount` (label like "10% off", "₹50 off on 10+", "Special price") or `free_item` ("Buy 10, get 1 free").
+- `stock` is in the stock UOM, all warehouses.
+
+| Page | Endpoint | Params | Extra row fields |
+|---|---|---|---|
+| All / category / search | `sales_rep.api.items.all_items.get_all_items` | `search` (name/code contains, or exact barcode), `item_group`, `sort` = `name` \| `price_low` \| `price_high` \| `stock` \| `newest`, `in_stock=1`, `with_offer=1` | — |
+| Top | `sales_rep.api.items.top_selling.get_top_selling` | `period` = `month` (this month) \| `30` \| `90`, `sort` = `qty` \| `amount`, `item_group`, `search`, `in_stock` | `sold_qty`, `sold_amount`, `orders`; response has `period: {from, to}` |
+| Overstock | `sales_rep.api.items.overstock.get_overstock` | `cover_days` (30-365, default 90), `sort` = `stock` \| `cover`, `item_group`, `search`, `with_offer` | `sold_90_days`, `days_of_cover` (null = nothing sold in 90 days) |
+| Low | `sales_rep.api.items.low_stock.get_low_stock` | `low_qty` (default 20, used when no re-order level), `include_out` (default 1), `sort` = `stock` \| `name`, `item_group`, `search` | `reorder_level`, `out_of_stock`, `incoming_qty` |
+| Soon | `sales_rep.api.items.coming_soon.get_coming_soon` | `sort` = `arrival` \| `name`, `item_group`, `search` | `arriving_on`, `incoming_qty`, `late` |
+
+Tags to show on a row (as in the design): Soon → "Arrives 5 Jan"; Low → "Only 6 left" (or "Out of stock");
+Top → "410 sold"; with an offer → `offer.label`; otherwise "240 in stock".
+
+**Categories**: `GET sales_rep.api.items.item_categories.get_categories?parent=` →
+`{ "parent": "All Item Groups", "data": [ { "item_group": "Lighting", "image": null, "is_group": true, "item_count": 42, "sub_groups": ["Bulbs", "Battens"] } ], "offers_running": 4 }`.
+Tap a category → `get_all_items?item_group=Lighting`.
+
+**Item detail**: `GET sales_rep.api.items.item_details.get_item_details?item_code=&customer=&price_list=`
+
+```json
+{
+  "item": { "item_code": "EL-LED-09", "item_name": "LED bulb 9 W", "item_group": "Lighting", "brand": "Havells",
+            "description": "Cool white, B22 base", "image": null, "stock_uom": "Nos", "sales_uom": "Box",
+            "is_stock_item": true, "has_batch_no": false, "has_serial_no": false, "min_order_qty": null,
+            "disabled": false, "barcodes": ["8901234567890"] },
+  "price": { "rate": 65.0, "uom": "Nos", "price_list": "Retail", "offer_price": 58.5, "offer": { ... } },
+  "prices": [ { "price_list": "Retail", "uom": null, "rate": 65.0, "currency": "INR", "customer": null, "valid_upto": null },
+              { "price_list": "Wholesale", "uom": "Box", "rate": 585.0, "currency": "INR", "customer": null, "valid_upto": null } ],
+  "uoms": [ { "uom": "Nos", "factor": 1, "is_stock_uom": true, "is_sales_uom": false },
+            { "uom": "Box", "factor": 10, "is_stock_uom": false, "is_sales_uom": true } ],
+  "stock": { "total": 240.0, "reserved": 20.0, "projected": 300.0,
+             "by_warehouse": [ { "warehouse": "Main Store - PS", "warehouse_name": "Main Store", "actual": 168.0, "reserved": 20.0, "projected": 228.0, "ordered": 80.0 } ] },
+  "incoming": [ { "purchase_order": "PUR-ORD-2026-00012", "expected_on": "2027-01-05", "qty": 80.0, "late": false } ],
+  "offers": [ { "kind": "discount", "label": "10% off", ... } ],
+  "specs": [ { "label": "Colour", "value": "Cool white" }, { "label": "Brand", "value": "Havells" }, { "label": "Warranty", "value": "730 days" } ],
+  "sales": { "sold_this_month": 410.0, "my_sold_this_month": 120.0, "last_sold_on": "2026-12-26" },
+  "customer": { "customer": "Sai Durga Electricals", "last_bought": { "date": "2026-11-28", "qty": 12, "uom": "Box", "rate": 650.0 } },
+  "similar": [ list rows ]
+}
+```
+
+- Pass `customer` while taking an order: the price list becomes the customer's and `customer.last_bought` shows "Bought 12 last time, on 28 Nov at ₹650". Without it, `customer` is null.
+- `stock.by_warehouse` is the "Stock" card ("Main store 168"); `specs` is the "Details" card; `similar` the "Similar items" row.
+- Errors: missing `item_code` 417; unknown item or customer 404.
+
+## 8. Suggested app flow
 
 1. **First launch:** create and persist a UUID `device_id`.
 2. **App start:** token stored? → `GET me` → 200: home screen; 401: login screen.
@@ -610,7 +679,7 @@ No API: a fixed menu.
 8. **Global HTTP layer:** add the bearer header; on 401 from any non-login call, clear the token
    and route to login.
 
-## 8. Test account
+## 9. Test account
 
 A test Sales Rep user exists (`Pravas`, linked to Sales Person `Pravas`). Get the password from
 the backend team; never commit it to the app repo. A Postman collection, "Sales Rep API", has
