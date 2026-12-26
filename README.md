@@ -124,6 +124,8 @@ currency conversion).
 (`user_id`) → Sales Person (`employee`); if that chain is missing the response is an empty list
 plus a `warning`. An unknown Sales Person name, a bad `sort` or a bad `overdue` value returns HTTP 417.
 
+See [docs/MOBILE_API.md](docs/MOBILE_API.md) for the mobile app integration guide.
+
 ## Code layout
 
 ```
