@@ -288,8 +288,8 @@ required_apps = ["erpnext"]
 auth_hooks = ["sales_rep.auth.validate_token"]
 
 # Make sure the "Sales Rep" role exists.
-after_install = "sales_rep.auth.ensure_role"
-after_migrate = ["sales_rep.auth.ensure_role"]
+after_install = ["sales_rep.auth.ensure_role", "sales_rep.setup.install.setup_custom_fields"]
+after_migrate = ["sales_rep.auth.ensure_role", "sales_rep.setup.install.setup_custom_fields"]
 
 scheduler_events = {
 	"daily": ["sales_rep.auth.expire_stale_sessions"],

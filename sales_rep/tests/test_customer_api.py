@@ -7,8 +7,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate
 
-from sales_rep.api.customer import get_customers
-from sales_rep.services.customer import list_customers
+from sales_rep.api.customers.customer_listing import get_customers, list_customers
 from sales_rep.setup.demo import create_customer, ensure_sales_person
 from sales_rep.utils.pagination import PageRequest
 

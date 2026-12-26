@@ -81,7 +81,8 @@ Authorization: Bearer sr_<session>.<secret>
 
 ## Customer List API
 
-`GET /api/method/sales_rep.api.customer.get_customers` (Bearer token from login)
+`GET /api/method/sales_rep.api.customers.customer_listing.get_customers` (Bearer token from login;
+the old path `sales_rep.api.customer.get_customers` still works)
 
 | Param | Default | Rules |
 |---|---|---|
@@ -124,26 +125,42 @@ currency conversion).
 (`user_id`) → Sales Person (`employee`); if that chain is missing the response is an empty list
 plus a `warning`. An unknown Sales Person name, a bad `sort` or a bad `overdue` value returns HTTP 417.
 
+## Customer detail APIs
+
+| Endpoint | Serves |
+|---|---|
+| `GET sales_rep.api.customers.customer_details.get_customer_overview?customer=&months=` | About + Insights tabs |
+| `GET sales_rep.api.customers.customer_transactions.get_customer_transactions?customer=&type=orders\|invoices&page=&page_size=&status=` | Transactions tab, paginated |
+
+Field definitions are in each file's docstring and in `docs/MOBILE_API.md` section 5. The
+"Best time to visit" Custom Field on Customer (`sales_rep_best_visit_time`) is created by the
+app on install and migrate (`sales_rep/setup/install.py`).
+
 See [docs/MOBILE_API.md](docs/MOBILE_API.md) for the mobile app integration guide.
 
 ## Code layout
 
 ```
 sales_rep/
-  api/          HTTP endpoints only (thin: validate input, call a service, shape output)
-    auth.py       login / logout / me / sessions
-    customer.py   get_customers
-  services/     database queries and business rules, no HTTP
-    customer.py        list query, filters, sort
-    customer_stats.py  overdue / last order / orders-in-30-days figures
-  utils/        shared helpers
-    pagination.py  page/page_size parsing + pagination block (pure Python)
-    rep.py         user -> Employee -> Sales Person, role checks
-    text.py        search cleaning, LIKE escaping, short address, flags (pure Python)
-    dates.py       days-since and order-window helpers (pure Python)
-  setup/demo.py demo data + test fixtures
-  tests/        unit tests (pure) and integration tests (need a site)
-  auth.py       bearer-token validation (auth_hooks)
+  api/            HTTP endpoints; each file holds all the code for its endpoints
+    auth.py         login / logout / me / sessions
+    customer.py     old path alias for customers/customer_listing.get_customers
+    customers/
+      customer_listing.py       get_customers (list, filters, sort, overdue / order figures)
+      customer_details.py       get_customer_overview (About + Insights)
+      customer_transactions.py  get_customer_transactions (orders / invoices)
+  utils/          shared helpers
+    pagination.py         page/page_size parsing + pagination block (pure Python)
+    rep.py                user -> Employee -> Sales Person, role checks
+    customer.py           customer look-up (404), default company, currency
+    text.py               search cleaning, LIKE escaping, short address, flags (pure Python)
+    dates.py              day/month helpers, order gap, days late (pure Python)
+    transaction_status.py order / invoice app_status mapping (pure Python)
+  setup/
+    demo.py         demo data + test fixtures
+    install.py      Custom Fields created on install / migrate
+  tests/          unit tests (pure) and integration tests (need a site)
+  auth.py         bearer-token validation (auth_hooks)
 ```
 
 ## Tests
@@ -154,7 +171,7 @@ bench --site <site> set-config allow_tests true
 bench --site <site> run-tests --app sales_rep
 
 # pure unit tests only, no site needed
-python -m unittest sales_rep.tests.test_pagination sales_rep.tests.test_text sales_rep.tests.test_dates
+python -m unittest sales_rep.tests.test_pagination sales_rep.tests.test_text sales_rep.tests.test_dates sales_rep.tests.test_transaction_status
 ```
 
 ## Demo data
