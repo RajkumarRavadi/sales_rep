@@ -35,13 +35,19 @@ class TestTransactionsApi(IntegrationTestCase):
 	def test_filters_and_scope(self):
 		self.assertEqual(get_transactions(type="orders", page=999)["data"], [])
 		mine = get_transactions(type="orders", scope="mine")
-		self.assertLessEqual(mine["pagination"]["total"], get_transactions(type="orders")["pagination"]["total"])
+		self.assertLessEqual(
+			mine["pagination"]["total"], get_transactions(type="orders")["pagination"]["total"]
+		)
 		for status in STATUS["invoices"]:
 			for row in get_transactions(type="invoices", status=status, page_size=5)["data"]:
 				self.assertEqual(row["app_status"], status)
 
 	def test_bad_input(self):
-		for kwargs in ({"type": "nope"}, {"type": "orders", "status": "paid"}, {"type": "orders", "sort": "x"}):
+		for kwargs in (
+			{"type": "nope"},
+			{"type": "orders", "status": "paid"},
+			{"type": "orders", "sort": "x"},
+		):
 			with self.assertRaises(frappe.ValidationError):
 				get_transactions(**kwargs)
 		with self.assertRaises(frappe.DoesNotExistError):
