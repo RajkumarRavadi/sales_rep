@@ -46,6 +46,18 @@ missing, fall back to a generic message chosen by HTTP status:
 | 404 | `DoesNotExistError` | e.g. revoking a session that isn't yours | Show the message |
 | 429 | `TooManyRequestsError` | More than 10 login attempts in 5 minutes from this IP | Ask the user to wait and retry |
 
+### Money: currency and number format
+
+The app is for any country, so nothing about a currency is built in. After sign-in and on every start, call
+`GET /api/method/sales_rep.api.settings.get_app_settings` and write every amount with it:
+
+```json
+{"company": "Plusone", "currency": "INR", "symbol": "₹", "symbol_on_right": false,
+ "number_format": "#,##,###.##", "decimals": 2, "country": "India"}
+```
+
+`currency` is the company's default currency; `number_format` is the currency's own format in ERPNext, else System Settings > Number Format (`#,###.##`, `#.###,##`, `# ###.##`, `#,##,###.##` for Indian grouping ...). Amounts in other responses are in the company currency unless they carry their own `currency`; show those with the currency code (e.g. `USD 1,200`).
+
 ## 2. Token and device rules
 
 - Login returns a token of the form `sr_<session>.<secret>`. Treat it as opaque; store it in
